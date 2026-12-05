@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumen</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='6' width='28' height='18' rx='3' fill='%232f80ed'/%3E%3Cpath d='M10 28h12' stroke='%232f80ed' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="officefonts.css">
+<link rel="stylesheet" href="webfonts.css" id="webfonts">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700;900&family=Oswald:wght@400;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Lato:wght@400;700&family=Bebas+Neue&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app" hidden>
+  <header id="toolbar">
+    <div class="tb-left">
+      <div class="seg" id="modes">
+        <button data-mode="show" title="Show (⌘1)"><i data-icon="show"></i><span>Show</span></button>
+        <button data-mode="edit" title="Edit (⌘2)"><i data-icon="edit"></i><span>Edit</span></button>
+        <button data-mode="reflow" title="Reflow (⌘3)"><i data-icon="reflow"></i><span>Reflow</span></button>
+      </div>
+      <button class="tb-btn" id="tb-undo" title="Undo (⌘Z)"><i data-icon="undo"></i><span>Undo</span></button>
+      <button class="tb-btn" id="tb-redo" title="Redo (⇧⌘Z)"><i data-icon="redo"></i><span>Redo</span></button>
+    </div>
+    <div class="tb-center">
+      <button class="tb-btn" id="tb-kirtan" title="Find a kirtan or dhun on anirdesh.com (⌘K)"><i data-icon="kirtan"></i><span>Kirtans</span></button>
+      <button class="tb-btn" id="tb-youtube" title="Download a video or audio from YouTube (⇧⌘Y)"><i data-icon="youtube"></i><span>YouTube</span></button>
+      <button class="tb-btn" id="tb-themes"><i data-icon="themes"></i><span>Themes</span></button>
+      <button class="tb-btn" id="tb-props"><i data-icon="props"></i><span>Props</span></button>
+      <button class="tb-btn" id="tb-messages"><i data-icon="messages"></i><span>Messages</span></button>
+      <button class="tb-btn" id="tb-timers"><i data-icon="timer"></i><span>Timers</span></button>
+      <button class="tb-btn" id="tb-stage"><i data-icon="stage"></i><span>Stage</span></button>
+    </div>
+    <div class="tb-right">
+      <button class="tb-btn" id="tb-presenters" title="Give speakers a link to follow their own slides"><i data-icon="presenter"></i><span>Presenters</span></button>
+      <button class="tb-btn" id="tb-project" title="Save, open, export or restore your program"><i data-icon="folder"></i><span>Project</span></button>
+      <button class="tb-btn" id="tb-audience" title="Audience output — choose which screen it goes on"><i data-icon="audience"></i><span>Audience</span></button>
+      <button class="tb-btn" id="tb-stagewin" title="Stage display — choose which screen it goes on"><i data-icon="stage"></i><span>Stage Out</span></button>
+      <button class="tb-btn" id="tb-settings"><i data-icon="settings"></i><span>Settings</span></button>
+      <button class="tb-btn" id="tb-help"><i data-icon="help"></i><span>Shortcuts</span></button>
+    </div>
+  </header>
+
+  <main id="workspace">
+    <aside id="sidebar">
+      <div class="panel-head"><span>Library</span><span class="head-btns"><button class="icon-btn" id="lib-import" title="Import PowerPoint, Photoshop or images"><i data-icon="import"></i></button><button class="icon-btn" id="lib-add" title="New Presentation (⌘N)"><i data-icon="plus"></i></button></span></div>
+      <div class="search"><input id="lib-search" type="search" placeholder="Search"></div>
+      <div id="lib-list" class="list"></div>
+      <div class="panel-head"><span>Playlists</span><button class="icon-btn" id="pl-add" title="New Playlist"><i data-icon="plus"></i></button></div>
+      <div id="pl-list" class="list"></div>
+    </aside>
+
+    <section id="center">
+      <div id="pres-bar">
+        <div id="pres-title"></div>
+        <button class="small-btn" id="pres-refresh" hidden title="Re-read the PowerPoint file and update these slides">↻ Refresh from PowerPoint</button>
+        <div class="spacer"></div>
+        <label class="bar-field">Arrangement <select id="arr-sel"></select></label>
+        <button class="small-btn" id="arr-edit">Edit…</button>
+        <label class="bar-field chk"><input type="checkbox" id="pres-loop"> Loop</label>
+        <label class="bar-field zoom"><i data-icon="slide"></i><input type="range" id="zoom" min="120" max="420" step="10"></label>
+      </div>
+      <div id="center-body"></div>
+      <div id="bin">
+        <div class="bin-tabs" id="bin-tabs">
+          <button data-tab="media"><i data-icon="media"></i>Media</button>
+          <button data-tab="audio"><i data-icon="audio"></i>Audio</button>
+          <button data-tab="props"><i data-icon="props"></i>Props</button>
+          <button data-tab="messages"><i data-icon="messages"></i>Messages</button>
+          <button data-tab="timers"><i data-icon="timer"></i>Timers</button>
+          <button data-tab="stage"><i data-icon="stage"></i>Stage</button>
+        </div>
+        <div id="bin-body"></div>
+      </div>
+    </section>
+
+    <aside id="right">
+      <div id="cue-wrap" hidden>
+        <div class="panel-head"><span>Preview</span><span class="res-label" id="cue-label">Nothing cued</span></div>
+        <div class="preview-wrap cue-wrap"><div id="cue-preview"></div></div>
+        <div class="take-row"><button id="take-btn" class="take-btn" title="Send the cued slide live (Space / Enter)">Take</button></div>
+      </div>
+      <div class="panel-head"><span>Output</span><span class="head-btns"><label class="pv-toggle" title="Cue slides in a Preview monitor first, then Take them live"><input type="checkbox" id="pv-mode"> Preview first</label><span class="res-label" id="res-label">1920 × 1080</span></span></div>
+      <div class="preview-wrap"><div id="preview"></div></div>
+      <div id="clear-row">
+        <button id="clear-all" class="clear-all" title="Clear All (F1)">Clear All</button>
+        <div class="layers">
+          <button data-layer="logo" title="Clear to Logo (F7) · right-click to change the logo"><i data-icon="logo"></i><span>Logo</span></button>
+          <button data-layer="audio" title="Clear Audio (F6)"><i data-icon="audio"></i><span>Audio</span></button>
+          <button data-layer="messages" title="Clear Messages (F5)"><i data-icon="messages"></i><span>Messages</span></button>
+          <button data-layer="props" title="Clear Props (F4)"><i data-icon="props"></i><span>Props</span></button>
+          <button data-layer="slide" title="Clear Slide (F2)"><i data-icon="slide"></i><span>Slide</span></button>
+          <button data-layer="media" title="Clear Media (F3)"><i data-icon="media"></i><span>Media</span></button>
+        </div>
+      </div>
+      <div class="transport-row">
+        <button class="icon-btn big" id="go-prev" title="Previous (←)"><i data-icon="prev"></i></button>
+        <div id="live-label">—</div>
+        <button class="icon-btn big" id="go-next" title="Next (→ / Space)"><i data-icon="next"></i></button>
+      </div>
+      <div class="section"><div class="sec-title">Media</div><div id="media-transport"></div></div>
+      <div class="section" id="sv-section" hidden><div class="sec-title">Slide Video</div><div id="slide-video"></div></div>
+      <div class="section"><div class="sec-title" id="next-title">Next Slide</div><div class="mini-wrap"><div id="next-preview"></div></div></div>
+      <div class="section"><div class="sec-title">Audio</div><div id="audio-transport"></div></div>
+      <div class="section"><div class="sec-title">Timers</div><div id="quick-timers"></div></div>
+      <div class="section grow"><div class="sec-title">Slide Notes</div><div id="live-notes" class="notes"></div></div>
+    </aside>
+  </main>
+</div>
+
+<div id="output-root" hidden></div>
+<input type="file" id="file-input" hidden multiple>
+<script src="core.js"></script>
+<script src="transitions.js"></script>
+<script src="control.js"></script>
+<script src="sources.js"></script>
+<script src="importers.js"></script>
+<script src="pptx.js"></script>
+<script src="online.js"></script>
+<script src="projects.js"></script>
+<script src="session.js"></script>
+<script src="setup.js"></script>
+<script src="presenters.js"></script>
+<script src="slidevideo.js"></script>
+<script src="cueto.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="connect.js"></script>
+<script src="updates.js"></script>
+<script src="editor.js"></script>
+</body>
+</html>

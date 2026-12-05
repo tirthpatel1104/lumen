@@ -1,0 +1,95 @@
+<!doctype html>
+<!--
+  LUMEN HTML SLIDES — TEMPLATE AND RULES
+  =======================================
+  Import into Lumen with Import › HTML Slides (or drag the .html file onto the library).
+  Copy this file, keep the structure, and change the content. To have an AI make a deck, give it these rules.
+
+  THE RULES
+  1. One slide = one <section class="slide"> placed directly in <body>. Lumen shows one at a time, in page order.
+  2. Design every slide for exactly 1920 × 1080 (16:9). Lumen always shows the deck at that size, scaled to the screen.
+     Each slide fills the whole screen (Lumen positions it at the top left, full size), so give it its own background.
+  3. Build steps (things that appear on Next, like PowerPoint "on click" animations): put data-step="1", data-step="2"…
+     on the elements. Lumen hides them until their step; same number = appear together. They fade in by default;
+     style .lumen-step / .lumen-shown yourself for other effects (see .pop below).
+  4. Entrance animations: write normal CSS animations on elements inside a slide. They replay every time the slide
+     is shown (a slide is display:none until it's on screen). Keep them under ~3 seconds.
+  5. Don't add your own navigation: no keyboard handlers, click-to-advance, auto-advancing timers, or hash routing.
+     Lumen (and your presenters' phones) drive the slides. Links don't open anything.
+     If the deck does have its own controls (buttons, a "← → navigate" hint, a "3 / 12" counter, a progress bar),
+     Lumen hides them automatically. Anything outside the slides that must stay visible: add data-lumen-keep to it.
+  6. Keep everything in the deck's folder, with relative paths (img/photo.jpg, fonts/x.woff2, video/loop.mp4), or
+     inline it. Files from the internet (Google Fonts, CDNs) only work when the venue has internet; put a copy in the
+     folder instead. Use a folder just for the deck: Lumen copies the whole folder (or, for a file on your Desktop or
+     in Downloads, only the files the HTML refers to).
+  7. Videos inside slides: use <video src="video/clip.mp4" autoplay muted playsinline loop>. Lumen restarts them each
+     time the slide appears and pauses them when it leaves. Use MP4 (H.264) or WebM.
+  8. Speaker notes: <aside class="notes">…</aside> inside the slide (shown to presenters and on the stage display,
+     never on screen). Slide names in Lumen come from data-title="…", or else the first heading.
+  9. Want to animate between slides yourself (e.g. an element moving from one slide to the next)? Add
+     <meta name="lumen-slides" content="manual">: Lumen then only sets classes — .lumen-active on the current slide,
+     .lumen-past / .lumen-future on the others, .lumen-shown on revealed steps — and your CSS does the rest.
+     You also get a "lumen:slide" event: document.addEventListener('lumen:slide', e => e.detail.index / e.detail.step).
+ 10. Fancy decks with their own engine: either use reveal.js (supported as-is: fragments, transitions, auto-animate)
+     or define window.LumenDeck = { count: N, steps: i => n, go: (i, step) => {…}, title: i => '…', notes: i => '…' }.
+ 11. After editing the HTML, right-click the presentation in Lumen › Reload HTML Slides. Slide order, names and notes
+     update; presenter links keep working.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My HTML Slides</title>
+<style>
+  /* Fonts: put .woff2 files next to this file and load them here, e.g.
+     @font-face { font-family: "Poppins"; src: url("fonts/Poppins-SemiBold.woff2") format("woff2"); font-weight: 600; } */
+  body { margin: 0; font-family: "Poppins", "Helvetica Neue", Arial, sans-serif; color: #fff; }
+  .slide { width: 1920px; height: 1080px; box-sizing: border-box; padding: 120px 160px;
+           display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+
+  .title  { background: radial-gradient(circle at 30% 30%, #2453a6, #0a1430); align-items: center; text-align: center; }
+  .points { background: linear-gradient(135deg, #3a0ca3, #7209b7); }
+  .photo  { background: #0b0b0b; align-items: center; }
+
+  h1 { font-size: 140px; margin: 0; line-height: 1.05; }
+  h2 { font-size: 96px; margin: 0 0 50px; }
+  p, li { font-size: 56px; line-height: 1.35; }
+  ul { margin: 0; padding-left: 60px; }
+
+  /* Entrance animations: replay every time the slide comes on screen. */
+  .rise { animation: rise 1s cubic-bezier(.2, .8, .2, 1) both; }
+  .delay { animation-delay: .35s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(70px); } }
+
+  /* A custom build-step effect: pop in instead of the default fade. */
+  .pop.lumen-step:not(.lumen-shown) { transform: scale(.6); }
+  .pop.lumen-step { transition: opacity .4s ease, transform .6s cubic-bezier(.3, 1.6, .5, 1); }
+
+  .frame { width: 1100px; height: 620px; border-radius: 36px; background: linear-gradient(135deg, #ffb703, #fb8500);
+           animation: zoom 1.4s cubic-bezier(.2, .8, .2, 1) both; box-shadow: 0 40px 80px rgba(0, 0, 0, .5); }
+  @keyframes zoom { from { opacity: 0; transform: scale(.5) rotate(-6deg); } }
+</style>
+</head>
+<body>
+
+<section class="slide title" data-title="Welcome">
+  <h1 class="rise">Welcome</h1>
+  <p class="rise delay">Built in HTML, played by Lumen</p>
+  <aside class="notes">Welcome everyone. These notes show on the stage display and presenter phones.</aside>
+</section>
+
+<section class="slide points" data-title="Three points">
+  <h2 class="rise">Three points</h2>
+  <ul>
+    <li data-step="1">Appears on the first Next</li>
+    <li data-step="2">Appears on the second Next</li>
+    <li data-step="3" class="pop">Pops in on the third Next</li>
+  </ul>
+</section>
+
+<section class="slide photo" data-title="Picture">
+  <!-- Replace with <img src="img/your-photo.jpg" class="frame" alt=""> -->
+  <div class="frame"></div>
+</section>
+
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#121212">
+<title>Lumen Remote</title>
+<link rel="stylesheet" href="/vendor/fonts/fonts.css">
+<link rel="stylesheet" href="/styles.css">
+<style>
+  html, body { overflow: auto; height: auto; min-height: 100%; }
+  body.remote { font: 15px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; background: #121212; color: #e6e6e6; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .r-wrap { max-width: 640px; margin: 0 auto; padding: 12px 14px 40px; }
+  .r-login { display: flex; flex-direction: column; gap: 12px; align-items: stretch; margin-top: 18vh; }
+  .r-login h1 { margin: 0; font-size: 22px; text-align: center; }
+  .r-login { margin-top: 8vh; }
+  .r-pin { font-size: 30px; letter-spacing: .35em; text-align: center; padding: 12px 0; min-height: 60px; color: #fff; }
+  .r-pin.is-empty { color: #555; font-size: 20px; letter-spacing: .2em; }
+  .r-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .r-key { height: 64px; border-radius: 14px; border: 1px solid #0b0b0b; background: #2a2a2a; color: #fff; font-size: 26px; font-weight: 500; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+  .r-key:active { background: #3d3d3d; }
+  .r-key.del { background: #1d1d1d; font-size: 22px; }
+  .r-btn { border: 1px solid #0b0b0b; border-radius: 12px; background: #2d2d2d; color: #eee; font-size: 16px; font-weight: 600; padding: 14px 10px; }
+  .r-btn:active { filter: brightness(1.4); }
+  .r-btn.primary { background: #2f6ccf; }
+  .r-btn.take { background: #b3342a; }
+  .r-btn.on { background: #e9e9e9; color: #111; }
+  .r-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .r-live { flex: 1; font-size: 13px; color: #aaa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .r-dot { width: 9px; height: 9px; border-radius: 50%; background: #555; flex: none; }
+  .r-dot.ok { background: #3fb950; } .r-dot.bad { background: #e5484d; }
+  .r-nav { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; margin-bottom: 10px; }
+  .r-nav .r-btn { font-size: 22px; padding: 22px 0; }
+  .r-clear { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; }
+  .r-clear .r-btn { font-size: 13px; padding: 12px 4px; }
+  .r-sec { margin: 18px 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #888; }
+  .r-list { display: flex; flex-direction: column; gap: 6px; }
+  .r-item { display: flex; gap: 10px; align-items: baseline; text-align: left; background: #1d1d1d; border: 1px solid #2a2a2a; border-radius: 10px; padding: 11px 12px; color: #ddd; font-size: 14px; }
+  .r-item .n { color: #888; font-variant-numeric: tabular-nums; min-width: 22px; }
+  .r-item .g { color: #8fb3ff; font-size: 11px; margin-left: auto; }
+  .r-item.live { border-color: #f5a623; background: #2b2213; }
+  .r-item.cued { border-color: #2f6ccf; }
+  .r-item.hdr { background: none; border: 0; color: #888; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; padding: 8px 2px 0; }
+  .r-item.active { border-color: #4a6fa5; }
+  .r-msg { display: flex; gap: 8px; } .r-msg input { flex: 1; font-size: 15px; padding: 10px; border-radius: 10px; }
+  .r-links { margin-top: 26px; text-align: center; font-size: 13px; } .r-links a { color: #8fb3ff; }
+  .r-err { color: #ff8a8a; text-align: center; min-height: 1em; }
+  #stage-root { position: fixed; inset: 0; background: #000; } #stage-root .screen { position: absolute; inset: 0; }
+  /* Full remote */
+  .rp { padding-bottom: 60px; }
+  .r-monitors { display: grid; grid-template-columns: 1.6fr 1fr; gap: 8px; margin-bottom: 10px; align-items: end; }
+  .r-mlabel { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #888; margin-bottom: 4px; }
+  .r-mlabel.live { color: #f5a623; }
+  .r-thumb { width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; position: relative; background: #000; }
+  .r-thumb.program { border: 2px solid #f5a623; }
+  .r-black { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #666; font-size: 12px; }
+  .r-logo-tag { position: absolute; top: 6px; right: 6px; background: #fff; color: #111; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 4px; }
+  .r-cue { width: 100%; margin-bottom: 10px; }
+  .r-clear { grid-template-columns: repeat(5, 1fr); }
+  .r-clear .r-btn { font-size: 12px; padding: 11px 2px; }
+  .r-tabs { display: flex; gap: 4px; background: #1b1b1b; border-radius: 10px; padding: 4px; margin: 4px 0 6px; position: sticky; top: 0; z-index: 3; }
+  .r-tab { flex: 1; padding: 9px 0; border-radius: 8px; background: none; border: 0; color: #9a9a9a; font: 600 13px -apple-system, sans-serif; }
+  .r-tab.on { background: #3a3a3a; color: #fff; }
+  .r-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  @media (min-width: 600px) { .r-grid { grid-template-columns: repeat(3, 1fr); } }
+  @media (min-width: 900px) { .r-grid { grid-template-columns: repeat(4, 1fr); } }
+  .r-tile { padding: 0; border: 2px solid transparent; border-radius: 8px; background: #1a1a1a; overflow: hidden; text-align: left; color: #eee; }
+  .r-tile.live { border-color: #f5a623; } .r-tile.live.media { border-color: #3d8fe0; } .r-tile.cued { border-color: #2f6ccf; } .r-tile.off { opacity: .4; }
+  .r-tile .r-thumb { border-radius: 0; }
+  .r-tlabel { display: flex; gap: 6px; padding: 4px 7px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff; }
+  .r-tlabel.plain { background: #1f1f1f; color: #ccc; }
+  .r-tlabel span { overflow: hidden; text-overflow: ellipsis; }
+  .r-mtype { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #777; font-size: 12px; background: #151515; }
+  .r-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .r-chip { border: 1px solid #333; background: #1d1d1d; color: #ccc; border-radius: 16px; padding: 7px 12px; font-size: 13px; margin-bottom: 8px; }
+  .r-chip.on { background: #2f6ccf; border-color: #2f6ccf; color: #fff; }
+  .r-chip.big { padding: 10px 14px; }
+  .r-empty { color: #777; text-align: center; padding: 24px 0; font-size: 13px; }
+  .r-item.col { flex-direction: column; align-items: stretch; gap: 8px; }
+  .r-row { display: flex; gap: 8px; align-items: center; }
+  .r-row .g { margin-left: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .r-field { flex: 1; min-width: 0; font-size: 15px; padding: 9px 10px; border-radius: 9px; }
+  .r-btn.small { padding: 9px 12px; font-size: 13px; border-radius: 9px; }
+  .r-tval { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 17px; }
+  .r-tval.run { color: #f5a623; } .r-tval.neg { color: #ff6b6b; }
+</style>
+</head>
+<body class="remote">
+<div id="output-root" hidden></div>
+<script src="/core.js"></script>
+<script src="/remote.js"></script>
+</body>
+</html>
