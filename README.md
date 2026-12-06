@@ -100,8 +100,11 @@
 
 ### 🎛 Show control
 - **Cue To** — choose what comes after anything (a video can end and go to a slide by itself).
-- Send the Audience and Stage screens to **any display, full screen**.
-- Preview-then-Take, Clear to Logo, messages, props, timers and a stage display.
+- **Several Audience and Stage screens at once** — tick each screen it should go on.
+- An **animated lower third** for speakers (name and title; your colours) that plays in and out by itself.
+- A **stage display** with the current and next slide (PowerPoints as pictures, kirtans as big text) and a **live picture of the Audience screen** — on a cabled screen or any computer on the Wi-Fi.
+- Preview-then-Take, Clear to Logo, messages, props, timers, and a **test pattern** for lining up projectors.
+- **Updates itself** — when a new version is out, one click installs it.
 
 </td>
 </tr>

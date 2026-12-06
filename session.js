@@ -67,7 +67,7 @@ function restoreSession() {
     live.mediaPaused = !!L.mediaPaused && pos != null; live.mediaPausedPos = pos ?? 0;
   }
   if (L.overlayId && data.media.some(x => x.id === L.overlayId)) { live.overlayId = L.overlayId; live.overlayStart = Date.now(); live.overlayTake++; }
-  live.props = (L.props || []).filter(id => data.props.some(x => x.id === id));
+  live.props = (L.props || []).filter(id => data.props.some(x => x.id === id && x.kind !== 'l3')); // a lower third has played out by now
   live.message = L.message || null;
   live.stageMsg = L.stageMsg || ''; live.stageMsgOn = !!L.stageMsgOn;
   live.logo = !!L.logo && !!data.settings.logo;

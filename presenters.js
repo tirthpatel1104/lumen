@@ -53,12 +53,22 @@ function operatorState() {
     timers: data.timers.map(t => ({ id: t.id, ...timerText(t) })),
     presenters: (data.presenters || []).map(x => ({ id: x.id, name: x.name, presName: data.presentations[x.presId]?.name || '', connected: (presenterClients[x.id] || 0) > 0 })),
     // What the stage display needs (text only — no media).
-    stage: { slide: ls && live.slideOn ? { elements: ls.elements.filter(e => e.type === 'text'), notes: ls.notes } : null, timers: payload.timers, output: payload.output,
-      stage: { ...payload.stage, next: nextS && { elements: nextS.elements.filter(e => e.type === 'text'), notes: nextS.notes } } },
+    stage: { slide: ls && live.slideOn ? slimSlide(ls) : null, timers: payload.timers, output: payload.output,
+      stage: { ...payload.stage, next: slimSlide(nextS) } },
     fonts: (() => { try { return JSON.parse(localStorage.getItem(FONT_KEY) || '[]'); } catch { return []; } })(),
     output: data.settings.output,
+    // The Wi-Fi stage display draws a small live copy of the Audience screen from this. Cameras stay on this computer.
+    out: data.settings.stageAudience === false ? null : (() => {
+      const o = JSON.parse(JSON.stringify(payload)); delete o.stage; delete o.laser;
+      if (o.media?.type === 'camera' || o.media?.type === 'web') o.media = null;
+      if (o.overlay?.type === 'camera' || o.overlay?.type === 'web') o.overlay = null;
+      return o;
+    })(),
   };
   const index = pictureIndex([...(p?.slides || []), ls, nextS, ...data.props.map(x => ({ elements: x.elements }))], data.media);
+  // Library files the stage display may stream (pictures and videos that are on the audience screen right now).
+  if (st.out) JSON.stringify(st.out, (k, v) => { if (k === 'file' && typeof v === 'string') index['file:' + v] = v; return v; });
+  for (const e of [...(ls?.elements || [])]) if (e.type === 'image' && e.mediaId && !(e.mediaId in index)) index[e.mediaId] = data.media.find(m => m.id === e.mediaId)?.file || '';
   return { st, index };
 }
 

@@ -25,6 +25,7 @@ const FILES = {
   '/core.js': 'core.js', '/styles.css': 'styles.css',
 };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2' };
+const VID_TYPES = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mkv': 'video/x-matroska' };
 const IMG_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.bmp': 'image/bmp' };
 
 function lanAddresses() {
@@ -113,6 +114,30 @@ async function serveMedia(res, id, index) {
   } catch { send(res, 404, { error: 'Not found' }); }
 }
 
+// A library file the audience screen is using right now, streamed in pieces (videos ask for ranges).
+function serveLibFile(req, res, name) {
+  if (!Object.prototype.hasOwnProperty.call(opIndex || {}, 'file:' + name)) return send(res, 404, { error: 'Not found' });
+  const ext = path.extname(name).toLowerCase(), type = VID_TYPES[ext] || IMG_TYPES[ext];
+  if (!type) return send(res, 404, { error: 'Not found' });
+  let file, size;
+  try { file = mediaFilePath(name); size = fs.statSync(file).size; } catch { return send(res, 404, { error: 'Not found' }); }
+  const head = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  let start = 0, end = size - 1, code = 200;
+  if (m) {
+    start = m[1] ? +m[1] : Math.max(0, size - +m[2]); end = m[1] && m[2] ? Math.min(+m[2], size - 1) : size - 1;
+    if (start > end || start >= size) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
+    code = 206; head['Content-Range'] = `bytes ${start}-${end}/${size}`;
+  }
+  head['Content-Length'] = end - start + 1;
+  res.writeHead(code, head);
+  if (req.method === 'HEAD') return res.end();
+  const rs = fs.createReadStream(file, { start, end });
+  rs.on('error', () => { try { res.destroy(); } catch {} });
+  res.on('close', () => rs.destroy());
+  rs.pipe(res);
+}
+
 async function onRequest(req, res) {
   const u = new URL(req.url, 'http://x');
   const p = u.pathname;
@@ -183,6 +208,9 @@ async function onRequest(req, res) {
     if (!p.startsWith('/api/')) return send(res, 404, { error: 'Not found' });
     if (!authed(req)) return send(res, 401, { error: 'PIN needed' });
     if (p === '/api/events') return stream(req, res, clients, lastState);
+    if (p === '/api/time') return send(res, 200, { now: Date.now() });
+    const lf = /^\/api\/lib\/([^/]{1,200})$/.exec(p);
+    if (lf && (req.method === 'GET' || req.method === 'HEAD')) { let n; try { n = decodeURIComponent(lf[1]); } catch { return send(res, 400, { error: 'Bad name' }); } return serveLibFile(req, res, n); }
     const mm = /^\/api\/media\/([\w.-]{1,64})$/.exec(p);
     if (mm) return serveMedia(res, mm[1], opIndex);
     if (p === '/api/cmd' && req.method === 'POST') {

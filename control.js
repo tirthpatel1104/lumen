@@ -93,50 +93,19 @@ function defaultData() {
     { id: 'th-black', name: 'Black on White', ...baseTheme({ color: '#111111', shadow: false, slideBg: '#ffffff' }) },
     clone(ALPHA_THEME),
   ];
-  const media = [
-    { id: 'm-black', name: 'Black', type: 'color', css: '#000' },
-    { id: 'm-ocean', name: 'Deep Ocean', type: 'color', css: 'linear-gradient(135deg,#0f2027,#203a43,#2c5364)' },
-    { id: 'm-dawn', name: 'Dawn (motion)', type: 'color', css: 'linear-gradient(-45deg,#ee7752,#e73c7e,#23a6d5,#23d5ab)', animate: true },
-    { id: 'm-royal', name: 'Royal', type: 'color', css: 'radial-gradient(circle at 30% 30%,#4b2c83,#1a0b3a 70%)' },
-    { id: 'm-ember', name: 'Ember (motion)', type: 'color', css: 'linear-gradient(-45deg,#200122,#6f0000,#b33939,#1e130c)', animate: true },
-    { id: 'm-forest', name: 'Forest', type: 'color', css: 'linear-gradient(160deg,#134e5e,#71b280)' },
-    { id: 'm-slate', name: 'Slate', type: 'color', css: 'linear-gradient(180deg,#232526,#414345)' },
-    { id: 'm-sky', name: 'Sky (motion)', type: 'color', css: 'linear-gradient(-45deg,#1e3c72,#2a5298,#6dd5ed,#2193b0)', animate: true },
-  ];
-  const T = id => themes.find(t => t.id === id);
-  const welcome = makePres('Welcome', `[Welcome]
-Welcome
-
-[Info]
-Program begins at
-7:00 PM
-
-[Countdown]
-Starting in
-{timer1}
-
-[Connect]
-Thank you for joining us`, T('th-white'), 'Announcements');
-  welcome.slides.forEach(s => (s.mediaCue = 'm-ocean'));
-  welcome.slides[0].mediaCue = 'm-dawn';
-  welcome.loop = true;
-  welcome.slides.forEach(s => (s.autoAdvance = 8));
-  welcome.slides[2].autoAdvance = 0;
-  const presentations = { [welcome.id]: welcome };
+  const media = [{ id: 'm-black', name: 'Black', type: 'color', css: '#000' }];
+  const presentations = {};
   return {
     version: 1, themes, presentations, media, audio: [],
     playlists: [{ id: uid(), name: 'Program', items: [
-      { id: uid(), type: 'header', name: 'Before the Program' }, { id: uid(), type: 'pres', presId: welcome.id },
+      { id: uid(), type: 'header', name: 'Before the Program' },
       { id: uid(), type: 'header', name: 'Kirtans' },
     ] }],
     props: [
       { id: uid(), name: 'Logo Bug', elements: [
         { id: uid(), type: 'shape', x: 1620, y: 40, w: 260, h: 84, fill: '#000000', fillAlpha: 0.5, radius: 14 },
         { ...textElFromTheme('YOUR LOGO', baseTheme({ font: 'Montserrat', size: 30, shadow: false })), x: 1620, y: 40, w: 260, h: 84, padding: 6, autofit: true } ] },
-      { id: uid(), name: 'Speaker Lower Third', elements: [
-        { id: uid(), type: 'shape', x: 90, y: 840, w: 820, h: 150, fill: '#111111', fillAlpha: 0.85, radius: 8 },
-        { id: uid(), type: 'shape', x: 90, y: 840, w: 14, h: 150, fill: '#f5a623', fillAlpha: 1, radius: 0 },
-        { ...textElFromTheme('Speaker Name\nTitle', baseTheme({ font: 'Montserrat', size: 46, align: 'left', shadow: false, lineHeight: 1.25 })), x: 120, y: 840, w: 780, h: 150 } ] },
+      { id: uid(), name: 'Speaker Lower Third', kind: 'l3', l3: { name: 'Speaker Name', title: 'Title', hold: 4, w: 820, accent: '#ffffff' }, elements: [] },
       { id: uid(), name: 'Corner Countdown', elements: [
         { ...textElFromTheme('{timer1}', baseTheme({ font: 'Oswald', size: 80 })), x: 1480, y: 900, w: 400, h: 140 } ] },
     ],
@@ -160,7 +129,7 @@ let data;
 let lastJSON = '';
 const undoStack = [], redoStack = [];
 let ui = { mode: 'show', presId: null, plId: null, plIdx: null, plOpen: {}, selSlide: 0, selEl: null, binTab: 'media', zoom: 210, filter: '' };
-let live = { presId: null, seq: -1, slideId: null, slideOn: false, build: 0, plId: null, plIdx: null, mediaId: null, mediaStart: 0, props: [], message: null, audioId: null, stageMsg: '', stageMsgOn: false, stamp: 0, logo: false, mediaTake: 0, mediaPaused: false, mediaPausedPos: 0, overlayId: null, overlayStart: 0, overlayTake: 0 };
+let live = { propStarts: {}, presId: null, seq: -1, slideId: null, slideOn: false, build: 0, plId: null, plIdx: null, mediaId: null, mediaStart: 0, props: [], message: null, audioId: null, stageMsg: '', stageMsgOn: false, stamp: 0, logo: false, mediaTake: 0, mediaPaused: false, mediaPausedPos: 0, overlayId: null, overlayStart: 0, overlayTake: 0 };
 let autoTimer = null;
 let preview, nextHost, stagePrev;
 const audio = new Audio();
@@ -191,6 +160,15 @@ function migrate() {
   }
   delete data.settings.stingers; delete data.settings.stingerId; // stingers were removed
   data.settings.output ||= { w: 1920, h: 1080 };
+  if (!data.l3v1) {
+    for (const pr of data.props) {
+      const t = pr.elements?.find(e => e.type === 'text');
+      if (pr.kind || pr.name !== 'Speaker Lower Third' || !t || pr.elements.length !== 3) continue;
+      const [nm, ...rest] = String(t.text || '').split('\n');
+      pr.kind = 'l3'; pr.l3 = { name: nm || 'Speaker Name', title: rest.join(' ') || 'Title', hold: 4, w: 820, accent: '#ffffff' }; pr.elements = [];
+    }
+    data.l3v1 = true;
+  }
   if (!data.noBible) {
     const SAMPLE = /^(Amazing Grace|Holy, Holy, Holy|Doxology)$/, BIBLE = /\((KJV|WEB|ASV|BBE|YLT|DARBY)\)$/i;
     const gone = new Set(Object.values(data.presentations).filter(p => p.category === 'Bible' || BIBLE.test(p.name) || SAMPLE.test(p.name)).map(p => p.id));
@@ -488,14 +466,14 @@ function buildPayload() {
     slideVideo: live.slideVideo && live.slideVideo.slideId === live.slideId && live.slideVideo.stamp === live.stamp ? live.slideVideo : null,
     // Laser pointer from a presenter's phone.
     laser: live.laser || null,
-    props: live.props.map(id => data.props.find(x => x.id === id)).filter(Boolean),
+    props: live.props.map(id => data.props.find(x => x.id === id)).filter(Boolean).map(pr => (pr.kind === 'l3' ? { ...pr, startedAt: live.propStarts?.[pr.id] || 0 } : pr)),
     message: live.message,
     timers: data.timers,
     transition: { type: data.settings.transition, dur: data.settings.transDur },
     output: data.settings.output,
     logo: live.logo && data.settings.logo ? data.settings.logo : null,
     test: !!live.testPattern,
-    stage: { layout: data.settings.stageLayout, timerId: data.settings.stageTimer, msg: live.stageMsgOn ? live.stageMsg : '', next: nextS, nextLabel, curLabel, notes: s?.notes || '', presName: p?.name || '' },
+    stage: { audience: data.settings.stageAudience !== false, layout: data.settings.stageLayout, timerId: data.settings.stageTimer, msg: live.stageMsgOn ? live.stageMsg : '', next: nextS, nextLabel, curLabel, notes: s?.notes || '', presName: p?.name || '' },
   };
 }
 let bcPending = false;
@@ -1220,8 +1198,40 @@ function binAudio(body) {
   markBinLive();
 }
 function toggleProp(id) {
-  live.props = live.props.includes(id) ? live.props.filter(x => x !== id) : [...live.props, id];
+  const on = !live.props.includes(id);
+  live.props = on ? [...live.props, id] : live.props.filter(x => x !== id);
+  live.propStarts ||= {};
+  if (on) {
+    // The animated lower third plays in, holds, plays out — then switches itself off.
+    const st = live.propStarts[id] = Date.now(), pr = data.props.find(x => x.id === id), total = pr?.kind === 'l3' ? l3Total(pr.l3 || {}) : 0;
+    if (total) setTimeout(() => { if (live.propStarts[id] === st && live.props.includes(id)) { live.props = live.props.filter(x => x !== id); broadcast(); markBinLive(); } }, total * 1000 + 100);
+  }
   broadcast();
+}
+// Colours of the animated lower third, as hex codes (e.g. #1a3c8f).
+async function colourL3(pr) {
+  const l = pr.l3 ||= {};
+  const v = await ask('Lower Third Colours', [
+    { key: 'accent', label: 'Line colour (hex)', value: l.accent || '#ffffff', placeholder: '#ffffff' },
+    { key: 'glow', label: 'Corner gradient colour (hex)', value: l.glow || '#000000', placeholder: '#000000' }]);
+  if (!v) return;
+  const a = hexOk(v.accent), g = hexOk(v.glow);
+  if (!a || !g) { toast('Use a 6-digit hex code, like #1a3c8f'); return colourL3(pr); }
+  l.accent = a; l.glow = g;
+  commit(); renderBin();
+  if (live.props.includes(pr.id)) { live.propStarts[pr.id] = Date.now() - L3_IN * 1000; broadcast(); } // show the new colours without replaying the entrance
+}
+async function editL3(pr) {
+  const l = pr.l3 ||= {};
+  const v = await ask('Lower Third', [
+    { key: 'name', label: 'Name', value: l.name ?? '' }, { key: 'title', label: 'Title', value: l.title ?? '' },
+    { key: 'hold', label: 'Stays on for (seconds, 0 = until you click it off)', type: 'number', value: l.hold ?? 4 },
+    { key: 'pname', label: 'Prop name (in the list)', value: pr.name }]);
+  if (!v) return;
+  Object.assign(l, { name: v.name, title: v.title, hold: Math.max(0, Math.min(600, parseFloat(v.hold) || 0)) });
+  pr.name = v.pname || pr.name;
+  commit(); renderBin();
+  if (live.props.includes(pr.id)) broadcast();
 }
 function binProps(body) {
   body.append(h('div', { class: 'bin-toolbar' }, h('button', { class: 'small-btn', onclick: newProp }, '+ New Prop'), h('span', { class: 'hint' }, 'Click to toggle a prop on/off · right-click to edit')));
@@ -1229,11 +1239,12 @@ function binProps(body) {
   for (const pr of data.props) {
     const th = h('div', { class: 'mthumb' }); const c = makeScreen(th);
     c.append(h('div', { class: 'media-fill', style: { background: 'linear-gradient(135deg,#2a2a2a,#151515)' } }));
-    renderElements(c, pr.elements, {});
+    renderProp(c, pr, { still: true });
     const it = h('div', { class: 'media-item', 'data-id': pr.id }, th, h('div', { class: 'mname' }, pr.name));
     it.onclick = () => toggleProp(pr.id);
     it.oncontextmenu = e => { e.preventDefault(); showMenu(e.clientX, e.clientY, [
-      { label: 'Edit Prop', onClick: () => editProp(pr) },
+      { label: pr.kind === 'l3' ? 'Edit Name & Title…' : 'Edit Prop', onClick: () => (pr.kind === 'l3' ? editL3(pr) : editProp(pr)) },
+      pr.kind === 'l3' ? { label: 'Colours…', onClick: () => colourL3(pr) } : null,
       { label: 'Rename…', onClick: async () => { const v = await ask('Rename Prop', [{ key: 'n', label: 'Name', value: pr.name }]); if (v?.n) { pr.name = v.n; commit(); renderBin(); } } },
       { label: 'Duplicate', onClick: () => { const c2 = clone(pr); c2.id = uid(); c2.name += ' copy'; data.props.push(c2); commit(); renderBin(); } },
       '-',
@@ -1245,8 +1256,12 @@ function binProps(body) {
   markBinLive();
 }
 async function newProp() {
-  const v = await ask('New Prop', [{ key: 'n', label: 'Name', value: 'Prop' }, { key: 't', label: 'Text', value: 'Your text' }, { key: 's', label: 'Style', type: 'select', value: 'lower', options: [{ value: 'lower', label: 'Lower third' }, { value: 'bug', label: 'Corner bug' }, { value: 'banner', label: 'Top banner' }] }]);
+  const v = await ask('New Prop', [{ key: 'n', label: 'Name', value: 'Prop' }, { key: 't', label: 'Text', value: 'Your text' }, { key: 's', label: 'Style', type: 'select', value: 'l3', options: [{ value: 'l3', label: 'Animated lower third — name & title' }, { value: 'lower', label: 'Lower third (box)' }, { value: 'bug', label: 'Corner bug' }, { value: 'banner', label: 'Top banner' }] }]);
   if (!v) return;
+  if (v.s === 'l3') {
+    const pr = { id: uid(), name: v.n || 'Lower Third', kind: 'l3', l3: { name: v.t || 'Speaker Name', title: 'Title', hold: 4, w: 820, accent: '#ffffff' }, elements: [] };
+    data.props.push(pr); commit(); renderBin(); return editL3(pr);
+  }
   const T = baseTheme({ font: 'Montserrat', shadow: false });
   const geo = { lower: [90, 850, 900, 140, 48, 'left'], bug: [1600, 40, 280, 90, 30, 'center'], banner: [0, 0, 1920, 120, 48, 'center'] }[v.s];
   const [x, y, w, hh, size, align] = geo;
@@ -1319,6 +1334,9 @@ function binStage(body) {
     h('div', { class: 'irow' }, h('label', {}, 'Layout'), lay),
     h('div', { class: 'irow' }, h('label', {}, 'Timer'), tm),
     h('div', { class: 'irow' }, h('label', {}, 'Message'), msg, showBtn),
+    h('div', { class: 'irow' }, h('label', {}, 'Audience'), (() => { const c = h('input', { type: 'checkbox' }); c.checked = data.settings.stageAudience !== false;
+      c.onchange = () => { data.settings.stageAudience = c.checked; commit(); broadcast(); renderBin(); };
+      return h('label', { class: 'bar-field chk' }, c, 'Show a small picture of the Audience screen'); })()),
     h('div', {}, h('button', { class: 'small-btn primary', onclick: () => openWin('stage') }, 'Open Stage Display Window'))), prevHost));
   stagePrev = new StageView(prevHost);
   broadcast();
@@ -1365,28 +1383,29 @@ function tickTimers() {
 }
 
 // ---------- Windows ----------
-// Audience / Stage Out: choose which screen it goes on. Any screen other than this one is filled completely (full
-// screen); this screen gets a window. The choice is remembered for next time.
+// Audience / Stage Out: tick every screen it should be on — two audience screens, two stage monitors, any mix.
+// Any screen other than this one is filled completely (full screen); this screen gets a window. Lumen reopens
+// them all next time.
 async function screenMenu(kind, btn) {
   if (!desktop) return openWin(kind);
   const [screens, open] = await Promise.all([lumen.screens().catch(() => []), lumen.windowsState().catch(() => null)]);
-  const key = kind === 'stage' ? 'stageDisplay' : 'audienceDisplay', what = kind === 'stage' ? 'Stage' : 'Audience';
-  const isOpen = !!open?.[kind], onId = open?.displays?.[kind] ?? null;
-  const go = id => { data.settings[key] = id; commit(); lumen.openWindow(kind, id); };
-  const others = screens.filter(s => !s.control), here = screens.find(s => s.control);
+  const what = kind === 'stage' ? 'Stage' : 'Audience';
+  const on = open?.displays?.[kind] || [];
+  const here = screens.find(s => s.control), others = screens.filter(s => !s.control);
+  const toggle = (id, isOn) => (isOn ? lumen.closeWindow(kind, id) : lumen.openWindow(kind, id));
   const items = [
-    ...others.map((s, i) => ({ label: `${s.label || 'Screen ' + (i + 2)} — ${s.width} × ${s.height} · full screen`, checked: isOpen && onId === s.id, onClick: () => go(s.id) })),
+    ...others.map((s, i) => { const isOn = on.includes(s.id); return { label: `${s.label || 'Screen ' + (i + 2)} — ${s.width} × ${s.height} · full screen`, checked: isOn, onClick: () => toggle(s.id, isOn) }; }),
     others.length ? null : { label: 'No other screen — plug in the projector or TV', disabled: true },
     '-',
-    here ? { label: 'This screen — in a window', checked: isOpen && (onId == null || onId === here.id), onClick: () => go(here.id) } : null,
-    isOpen ? '-' : null,
-    isOpen ? { label: `Close ${what}`, onClick: () => lumen.closeWindow(kind) } : null,
+    here ? (() => { const isOn = on.includes(here.id) || on.includes(null); return { label: 'This screen — in a window', checked: isOn, onClick: () => toggle(on.includes(null) ? null : here.id, isOn) }; })() : null,
+    on.length ? '-' : null,
+    on.length ? { label: on.length > 1 ? `Close All ${what} Screens` : `Close ${what}`, onClick: () => lumen.closeWindow(kind) } : null,
   ];
   const r = btn.getBoundingClientRect();
   showMenu(r.left, r.bottom + 4, items);
 }
 function openWin(kind) {
-  if (desktop) return lumen.openWindow(kind === 'stage' ? 'stage' : 'output', (kind === 'stage' ? data.settings.stageDisplay : data.settings.audienceDisplay) ?? null);
+  if (desktop) return lumen.openWindow(kind === 'stage' ? 'stage' : 'output', null);
   const w = window.open(location.pathname + '?view=' + (kind === 'stage' ? 'stage' : 'output'), 'wp-' + kind, 'width=960,height=560');
   if (!w) toast('Pop-up blocked — allow pop-ups for this page');
 }

@@ -9,6 +9,18 @@ let state = null, es = null;
 // Pictures in slides and the media bin come from the server.
 mediaURL = id => Promise.resolve('/api/media/' + encodeURIComponent(id));
 mediaSrc = m => (m?.type === 'image' ? Promise.resolve('/api/media/' + encodeURIComponent(m.id)) : Promise.resolve(null));
+if (STAGE) {
+  // The stage display plays the audience screen's pictures and videos straight from Lumen's library.
+  mediaSrc = m => Promise.resolve(m?.file ? '/api/lib/' + encodeURIComponent(m.file) : m?.id && (!m.type || m.type === 'image') ? '/api/media/' + encodeURIComponent(m.id) : null);
+  // Videos are started at the right moment by the clock, so keep this device's clock in step with Lumen's computer.
+  const realNow = Date.now.bind(Date); let offset = 0;
+  Date.now = () => realNow() + offset;
+  const sync = async () => {
+    const t0 = realNow(); const r = await fetch('/api/time', { cache: 'no-store' }).then(x => x.json()).catch(() => null); const t1 = realNow();
+    if (r?.now && t1 - t0 < 1500) offset = r.now - (t0 + t1) / 2;
+  };
+  sync(); setInterval(sync, 60000);
+}
 
 const post = (url, body, type = 'application/json') => fetch(url, { method: 'POST', headers: { 'Content-Type': type }, body, credentials: 'same-origin' });
 const cmd = (c, extra = {}) => post('/api/cmd', JSON.stringify({ cmd: c, ...extra })).then(r => { if (r.status === 401) login(); });
@@ -58,7 +70,7 @@ function connect() {
   if (STAGE) startStage(); else buildShell();
   es?.close();
   es = new EventSource('/api/events');
-  es.onmessage = e => { state = JSON.parse(e.data); STAGE ? stageView?.update(state.stage) : update(); dot('ok'); };
+  es.onmessage = e => { state = JSON.parse(e.data); STAGE ? stageUpdate() : update(); dot('ok'); };
   es.onerror = () => { dot('bad'); post('/api/cmd', '{}').then(r => r.status === 401 && login('Lumen restarted — enter the PIN again')).catch(() => {}); };
 }
 const dot = c => { const d = document.querySelector('.r-dot'); if (d) d.className = 'r-dot ' + c; };
@@ -74,8 +86,23 @@ function startStage() {
   tokenTimers = () => state?.stage?.timers || [];
   setInterval(tickTokens, 250);
   host.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {}));
-  if (state) stageView.update(state.stage);
+  if (state) stageUpdate();
 }
+// The text parts, plus the small Audience picture (the live slide over its background) when it changes.
+let miniKey = null;
+function stageUpdate() {
+  if (!stageView || !state) return;
+  stageView.update(state.stage);
+  // A live, muted copy of the Audience screen: slides, transitions, videos, props, messages.
+  if (state.out) { (stageOut ||= new Output(stageView.miniScreen, { muted: true })).update(state.out); return; }
+  const P = state.program || {}, k = JSON.stringify([P.slide, P.media, P.logo]);
+  if (k === miniKey) return;
+  miniKey = k;
+  const s = stageView.miniScreen; s.innerHTML = '';
+  const t = thumb(P.slide, P.media, 'st-mini-thumb'); s.append(t);
+  if (P.logo) t.append(h('div', { class: 'r-logo-tag' }, 'LOGO'));
+}
+let stageOut = null;
 
 // ---------- Remote: layout ----------
 // Each part of the page is redrawn only when its own data changes, so slide thumbnails don't flicker while

@@ -62,7 +62,7 @@ contextBridge.exposeInMainWorld('lumen', {
   // Screens and output windows
   screens: () => call('screens:list'),
   openWindow: (kind, displayId) => call('windows:open', String(kind), displayId ?? null),
-  closeWindow: kind => call('windows:close', String(kind)),
+  closeWindow: (kind, displayId) => call('windows:close', String(kind), displayId ?? null),
   windowsState: () => call('windows:state'),
   onWindowsChanged: cb => ipcRenderer.on('windows:changed', (e, st) => cb(st)),
   // Phone / tablet remote and network stage display
@@ -70,6 +70,10 @@ contextBridge.exposeInMainWorld('lumen', {
   remoteStatus: () => call('remote:status'),
   sharingInfo: () => call('sys:sharingInfo'),
   checkUpdate: () => call('update:check'),
+  canSelfUpdate: () => call('update:can'),
+  prepareUpdate: () => call('update:prepare'),
+  installUpdate: () => call('update:install'),
+  onUpdateProgress: cb => ipcRenderer.on('update:progress', (e, m) => cb(m)),
   sourceStat: p => call('source:stat', String(p)),
   sourceRead: p => call('source:read', String(p)),
   relaySet: on => call('relay:set', !!on),

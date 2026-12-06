@@ -8,6 +8,7 @@ const library = require('./library');
 const officeFonts = require('./officefonts');
 const webFonts = require('./webfonts');
 const relay = require('./relay');
+const updater = require('./updater');
 // During a live show an unexpected background error must never pop up a dialog or stop Lumen: note it and carry on.
 const errLog = e => { try { require('fs').appendFileSync(require('path').join(app.getPath('userData'), 'errors.log'), `${new Date().toISOString()} ${e?.stack || e}\n`); } catch {} };
 process.on('uncaughtException', errLog);
@@ -80,28 +81,35 @@ function guard(win) {
 // ---------- Window state: reopen exactly as the operator left things ----------
 const fs = require('fs');
 const stateFile = () => path.join(app.getPath('userData'), 'window-state.json');
-let winState = { main: null, children: {} }, quitting = false;
-function loadWinState() { try { winState = { main: null, children: {}, ...JSON.parse(fs.readFileSync(stateFile(), 'utf8')) }; } catch {} }
+let winState = { main: null, outputs: [] }, quitting = false;
+function loadWinState() {
+  try {
+    const s = JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
+    // Older Lumen kept one Audience and one Stage window: { children: { output: {...}, stage: {...} } }.
+    const old = s.children ? Object.entries(s.children).filter(([, c]) => c?.open).map(([kind, c]) => ({ kind, ...c })) : [];
+    winState = { main: s.main || null, outputs: Array.isArray(s.outputs) ? s.outputs : old };
+  } catch {}
+}
 function saveWinState() {
   if (mainWin && !mainWin.isDestroyed()) winState.main = { bounds: mainWin.getNormalBounds(), maximized: mainWin.isMaximized(), fullscreen: mainWin.isFullScreen() };
-  for (const [kind, w] of children) if (!w.isDestroyed()) winState.children[kind] = { open: true, displayId: w._displayId ?? null, bounds: w.getNormalBounds(), fullscreen: w.isFullScreen() };
+  if (!quitting) winState.outputs = [...children.values()].filter(w => !w.isDestroyed()).map(w => ({ kind: w._kind, displayId: w._displayId ?? null, bounds: w.getNormalBounds(), fullscreen: w.isFullScreen() }));
   try { fs.writeFileSync(stateFile(), JSON.stringify(winState)); } catch {}
 }
 const onScreen = b => b && screen.getAllDisplays().some(d => b.x < d.bounds.x + d.bounds.width - 40 && b.x + b.width > d.bounds.x + 40 && b.y >= d.bounds.y - 10 && b.y < d.bounds.y + d.bounds.height - 40);
 
-// Audience and Stage windows. The Audience goes full screen on the chosen projector (or any second screen).
-const children = new Map();
+// Audience and Stage windows: as many of each as there are screens — one per screen. Another screen (a projector,
+// a TV, a stage monitor) is always filled completely; the laptop's own screen gets a normal window.
+const children = new Map(); // "output@<displayId>" → window
 const childTitle = kind => (kind === 'output' ? 'Lumen — Audience' : 'Lumen — Stage');
+const childKey = (kind, displayId) => `${kind}@${displayId ?? 'here'}`;
 function openChild(kind, { displayId = null, restore = null } = {}) {
   if (kind !== 'output' && kind !== 'stage') return;
-  const existing = children.get(kind);
-  if (existing && !existing.isDestroyed()) {
-    if (displayId != null && displayId !== existing._displayId) existing.close(); else { existing.focus(); return; }
-  }
   const all = screen.getAllDisplays(), here = mainWin ? screen.getDisplayMatching(mainWin.getBounds()) : screen.getPrimaryDisplay();
   let d = all.find(x => x.id === displayId) || null;
-  if (!d && displayId == null && kind === 'output') d = all.find(x => x.id !== here.id) || null;
-  // Another screen (a projector, a TV, a stage monitor) is always filled completely; the laptop's own screen gets a window.
+  if (!d && displayId == null && kind === 'output') d = all.find(x => x.id !== here.id) || null; // first time: the projector if there is one
+  const key = childKey(kind, d ? d.id : null);
+  const existing = children.get(key);
+  if (existing && !existing.isDestroyed()) { existing.focus(); return; }
   let place;
   const full = { x: d?.bounds.x, y: d?.bounds.y, width: d?.bounds.width, height: d?.bounds.height, fullscreen: true };
   if (d && d.id !== here.id) place = full;
@@ -109,19 +117,21 @@ function openChild(kind, { displayId = null, restore = null } = {}) {
   else if (d && restore?.fullscreen) place = full;
   else place = { width: 960, height: 560 };
   const w = new BrowserWindow({ ...place, title: childTitle(kind), backgroundColor: '#000000', autoHideMenuBar: true, icon: path.join(ROOT, 'build/icon.png'), webPreferences });
-  w._displayId = d ? d.id : null;
+  w._kind = kind; w._displayId = d ? d.id : null;
   guard(w);
-  children.set(kind, w);
+  children.set(key, w);
   w.on('closed', () => {
-    if (children.get(kind) === w) children.delete(kind);
-    if (!quitting) { winState.children[kind] = { open: false }; saveWinState(); }
+    if (children.get(key) === w) children.delete(key);
+    if (!quitting) saveWinState();
     mainWin?.webContents.send('windows:changed', windowsOpen());
   });
   w.loadURL(`${ORIGIN}/index.html?view=${kind}`);
+  saveWinState();
   mainWin?.webContents.send('windows:changed', windowsOpen());
 }
-const isOpen = k => !!children.get(k) && !children.get(k).isDestroyed();
-const windowsOpen = () => ({ output: isOpen('output'), stage: isOpen('stage'), displays: { output: isOpen('output') ? children.get('output')._displayId : null, stage: isOpen('stage') ? children.get('stage')._displayId : null } });
+const openOf = kind => [...children.values()].filter(w => !w.isDestroyed() && w._kind === kind);
+const windowsOpen = () => ({ output: openOf('output').length > 0, stage: openOf('stage').length > 0,
+  displays: { output: openOf('output').map(w => w._displayId), stage: openOf('stage').map(w => w._displayId) } });
 
 function createMain() {
   loadWinState();
@@ -136,7 +146,7 @@ function createMain() {
   });
   // Reopen the Audience and Stage windows that were open when Lumen last closed.
   mainWin.webContents.once('did-finish-load', () => {
-    for (const kind of ['output', 'stage']) { const c = winState.children[kind]; if (c?.open) openChild(kind, { displayId: c.displayId, restore: c }); }
+    for (const c of winState.outputs || []) openChild(c.kind, { displayId: c.displayId, restore: c });
   });
   mainWin.webContents.setWindowOpenHandler(({ url }) => {
     const v = url.startsWith(ORIGIN + '/') && /[?&]view=(output|stage)/.exec(url);
@@ -160,7 +170,11 @@ ipcMain.handle('screens:list', e => {
   return screen.getAllDisplays().map((d, i) => ({ id: d.id, label: d.label || `Screen ${i + 1}`, width: Math.round(d.bounds.width * d.scaleFactor), height: Math.round(d.bounds.height * d.scaleFactor), primary: d.id === primary, control: d.id === here }));
 });
 ipcMain.handle('windows:open', (e, kind, displayId) => { if (fromUs(e)) openChild(String(kind), { displayId: displayId == null ? null : Number(displayId) }); });
-ipcMain.handle('windows:close', (e, kind) => { if (fromUs(e)) children.get(String(kind))?.close(); });
+// Close one window (kind + screen), or every window of a kind.
+ipcMain.handle('windows:close', (e, kind, displayId) => {
+  if (!fromUs(e)) return;
+  for (const w of openOf(String(kind))) if (displayId === undefined || displayId === null ? true : w._displayId === Number(displayId)) w.close();
+});
 ipcMain.handle('windows:state', e => (fromUs(e) ? windowsOpen() : null));
 
 function buildMenu() {
@@ -210,7 +224,7 @@ ipcMain.handle('sys:sharingInfo', async e => {
 ipcMain.handle('update:check', async e => {
   if (!fromUs(e)) return null;
   try {
-    const r = await net.fetch('https://lumen.lumen-presenter.workers.dev/update.json?v=' + app.getVersion(), { cache: 'no-store' });
+    const r = await net.fetch(updater.UPDATE_URL + '?v=' + app.getVersion(), { cache: 'no-store' });
     if (!r.ok) return null;
     const u = await r.json();
     // The right download for this computer: mac-arm64 (Apple Silicon), mac-x64 (Intel Mac) or win-x64 (Windows).
@@ -241,6 +255,7 @@ app.whenReady().then(() => {
     testPaths: app.isPackaged ? null : { save: process.env.LUMEN_TEST_SAVE, open: process.env.LUMEN_TEST_OPEN } });
   // macOS App Nap would slow Lumen down when it isn't the front app (late slide changes, late phone updates).
   powerSaveBlocker.start('prevent-app-suspension');
+  updater.init({ fromUs, getWin: () => mainWin });
   webFonts.init({ userData: app.getPath('userData'), fromUs });
   relay.init({ userData: app.getPath('userData'), fromUs, getPort: remote.port, secret: remote.RELAY_SECRET, onChange: st => mainWin?.webContents.send('relay:changed', st) });
   decks.init({ userData: app.getPath('userData'), root: ROOT, fromUs, getWin: () => mainWin });

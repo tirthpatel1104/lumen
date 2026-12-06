@@ -10,7 +10,7 @@ const editTarget = () => {
 const selEl = () => editTarget()?.elements.find(e => e.id === ui.selEl) || null;
 let ed = {};
 
-function editProp(pr) { ui.editProp = pr.id; ui.selEl = null; ui.mode = 'edit'; renderAll(); }
+function editProp(pr) { if (pr.kind === 'l3') return editL3(pr); ui.editProp = pr.id; ui.selEl = null; ui.mode = 'edit'; renderAll(); }
 
 function renderEditor() {
   const body = $('#center-body'); clearNode(body);
@@ -45,9 +45,9 @@ function renderEdThumbs() {
   if (ui.editProp) {
     data.props.forEach(pr => {
       const t = h('div', { class: 'tile' + (pr.id === ui.editProp ? ' selected' : '') });
-      const th = h('div', { class: 'thumb' }); const c = makeScreen(th); renderElements(c, pr.elements, {});
+      const th = h('div', { class: 'thumb' }); const c = makeScreen(th); renderProp(c, pr, { still: true });
       t.append(th, h('div', { class: 'tile-label', style: { background: '#7a2e55' } }, h('span', { class: 'gname' }, pr.name)));
-      t.onclick = () => { ui.editProp = pr.id; ui.selEl = null; renderEditor(); };
+      t.onclick = () => { if (pr.kind === 'l3') return editL3(pr); ui.editProp = pr.id; ui.selEl = null; renderEditor(); };
       box.append(t);
     });
     return;
@@ -521,11 +521,28 @@ function openSettings() {
   const strip = h('input', { type: 'checkbox' }); strip.checked = st.kirtanStripNumbers !== false;
   strip.onchange = () => { st.kirtanStripNumbers = strip.checked; commit(); };
   const sec = (title, ...rows) => h('div', { class: 'set-sec' }, h('h4', {}, title), rows);
+  // Updates: which version this is, and Update Now when there's a newer one (for whoever chose Later on the pop-up).
+  const updRow = h('div');
+  if (desktop && lumen.checkUpdate) {
+    const status = h('span', { class: 'hint-text' }, 'Checking for updates…');
+    const btn = h('button', { class: 'small-btn', onclick: () => { close(); checkForUpdate({ manual: true }); } }, 'Check for Updates');
+    updRow.append(sec('Updates', h('div', { class: 'irow' }, h('label', {}, 'Lumen'), h('div', { class: 'inline' }, btn, status))));
+    lumen.checkUpdate().then(u => {
+      if (!u) { status.textContent = 'Couldn’t check — is this computer online?'; return; }
+      if (u.latest && newerVersion(u.latest, u.current)) { status.textContent = `You have ${u.current} · Lumen ${u.latest} is available`; btn.textContent = 'Update Now…'; btn.classList.add('primary'); }
+      else status.textContent = `You have the newest version (${u.current})`;
+    }).catch(() => { status.textContent = 'Couldn’t check — is this computer online?'; });
+  }
   const body = h('div', { class: 'form settings' },
+    updRow,
     sec('Output',
       h('div', { class: 'irow' }, h('label', {}, 'Resolution'), preset),
       h('div', { class: 'irow' }, h('label', {}, 'Pixels'), h('div', { class: 'inline' }, ow, h('span', {}, '×'), oh, applyOut)),
       h('div', { class: 'hint-text' }, 'Slides keep their layout at any size. Choosing 3840 × 2160 renders text, shapes and pictures sharply on a 4K screen; videos play at their own resolution. Changing the shape (e.g. 4:3) reloads the windows.')),
+    sec('Screen Test',
+      h('div', { class: 'irow' }, h('label', {}, 'Test pattern'), h('div', { class: 'inline' },
+        h('button', { class: 'small-btn' + (live.testPattern ? ' on' : ''), onclick: e => { testPattern(!live.testPattern); e.target.textContent = live.testPattern ? 'Hide Test Pattern' : 'Show Test Pattern'; e.target.classList.toggle('on', live.testPattern); } }, live.testPattern ? 'Hide Test Pattern' : 'Show Test Pattern'))),
+      h('div', { class: 'hint-text' }, 'Fills every Audience screen with a grid, circle, corner marks and colour bars — for lining up a projector (keystone, focus, edges). The grid squares and circle should look square and round; all four corner marks should be visible.')),
     sec('Logo',
       h('div', { class: 'irow' }, h('label', {}, 'Clear to Logo'), h('div', { class: 'inline' }, h('button', { class: 'small-btn', onclick: () => { close(); logoDialog(); } }, data.settings.logo ? 'Change Logo…' : 'Upload Logo…'),
         h('span', { class: 'hint-text' }, data.settings.logo ? data.settings.logo.name || 'Logo set' : 'No logo yet')))),
@@ -546,7 +563,7 @@ function openSettings() {
     sec('Library',
       h('div', { class: 'irow' }, h('label', {}, 'Songs'), h('button', { class: 'small-btn', onclick: importText }, 'Import .txt lyric files…')),
       h('div', { class: 'irow' }, h('label', {}, 'Setup'), h('button', { class: 'small-btn', onclick: () => { close(); runSetup(); } }, 'Run Setup Again…')),
-      h('div', { class: 'irow' }, h('label', {}, 'Reset'), h('button', { class: 'small-btn danger', onclick: () => { if (!confirm('Erase everything and restore the sample library? A backup is made first.')) return; backupNow(true).finally(() => { data = defaultData(); migrate(); live.presId = null; ui.presId = null; commit(); close(); renderAll(); }); } }, 'Restore sample library'))));
+      h('div', { class: 'irow' }, h('label', {}, 'Reset'), h('button', { class: 'small-btn danger', onclick: () => { if (!confirm('Erase everything and start with an empty library? A backup is made first.')) return; backupNow(true).finally(() => { data = defaultData(); migrate(); live.presId = null; ui.presId = null; commit(); close(); renderAll(); }); } }, 'Start Fresh…'))));
   const close = openModal('Settings', body, [{ label: 'Done', primary: true, onClick: () => close() }], { wide: true });
 }
 function openHelp() {

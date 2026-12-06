@@ -414,6 +414,60 @@ function elNode(el, opts = {}) {
 }
 function renderElements(container, elements, opts) { for (const el of elements || []) container.append(elNode(el, opts)); }
 
+// A prop: either ordinary elements, or the animated lower third (kind 'l3').
+function renderProp(container, pr, opts = {}) {
+  if (pr.kind === 'l3') container.append(l3Node(pr.l3 || {}, pr.startedAt, opts));
+  else renderElements(container, pr.elements, opts);
+}
+// Animated lower third: a soft shadow rises from the bottom-left corner, a line draws in from left to right, the
+// speaker's name rises out of the line (Poppins Bold) and their title drops down beneath it (Poppins Light). After
+// the hold time it all goes back out the same way. Every screen times it from the same start, so a window opened
+// halfway through shows the same moment. hold 0 = stays until it's switched off.
+const L3_IN = 1.5, L3_OUT = 1.2;
+const l3Total = l => (+l.hold > 0 ? L3_IN + +l.hold + L3_OUT : 0);
+const hexOk = c => (/^#?[0-9a-f]{6}$/i.test(String(c || '').trim()) ? '#' + String(c).trim().replace('#', '').toLowerCase() : null);
+function l3Node(l, startedAt, { still = false } = {}) {
+  const x = 64, y = H - 150, w = l.w ?? 820, accent = hexOk(l.accent) || '#ffffff', shade = hexOk(l.glow) || '#000000';
+  const name = String(l.name ?? 'Speaker Name'), title = String(l.title ?? '');
+  const nameSize = Math.max(30, Math.min(64, Math.floor(w / (Math.max(name.length, 1) * 0.62))));
+  const titleSize = Math.max(22, Math.min(36, Math.floor(w / (Math.max(title.length, 1) * 0.5))));
+  const fade = [[0.78, 0], [0.66, 14], [0.52, 27], [0.38, 40], [0.25, 52], [0.15, 63], [0.08, 73], [0.035, 82], [0.01, 90], [0, 97]];
+  const glow = h('div', { class: 'l3-glow', style: { background: `radial-gradient(ellipse 100% 100% at 0% 100%, ${fade.map(([a, p]) => hexA(shade, a) + ' ' + p + '%').join(', ')})` } });
+  const nameT = h('div', { class: 'l3-name', style: { fontSize: nameSize + 'px' } }, name);
+  const titleT = h('div', { class: 'l3-title', style: { fontSize: titleSize + 'px' } }, title);
+  const line = h('div', { class: 'l3-line', style: { background: accent, boxShadow: `0 0 18px ${hexA(accent, 0.45)}, 0 2px 8px rgba(0,0,0,.5)` } });
+  const box = h('div', { class: 'l3', style: { left: x + 'px', top: y + 'px', width: w + 'px' } },
+    h('div', { class: 'l3-clip l3-up' }, nameT), line, h('div', { class: 'l3-clip l3-down' }, title ? titleT : null));
+  const node = h('div', { class: 'l3-wrap' }, glow, box);
+  const hold = +l.hold > 0 ? +l.hold : 0, o = L3_IN + hold, total = hold ? o + L3_OUT : L3_IN;
+  const IN = 'cubic-bezier(.16,1,.3,1)', OUT = 'cubic-bezier(.7,0,.84,0)', BOTH = 'cubic-bezier(.65,0,.35,1)';
+  // [seconds, style, easing of the move that starts here] on one shared timeline, so every screen is in step.
+  const run = (el, frames) => {
+    const kf = frames.map(([t, v, e]) => ({ offset: Math.min(1, t / total), easing: e || 'linear', ...v }));
+    if (kf[0].offset > 0) kf.unshift({ ...frames[0][1], offset: 0 });
+    if (kf[kf.length - 1].offset < 1) kf.push({ ...frames[frames.length - 1][1], offset: 1 });
+    const a = el.animate(kf, { duration: total * 1000, fill: 'both' });
+    if (still) { a.pause(); a.currentTime = (L3_IN + 0.05) * 1000; }
+    else a.currentTime = Math.max(0, Date.now() - (startedAt || Date.now()));
+  };
+  const show = { opacity: 1 }, hide = { opacity: 0 };
+  const lineIn = { clipPath: 'inset(0 100% 0 0)' }, lineOn = { clipPath: 'inset(0 0 0 0)' }, lineOut = { clipPath: 'inset(0 0 0 100%)' };
+  const at = { transform: 'translateY(0)', opacity: 1 };
+  const nUp = { transform: 'translateY(calc(100% + 26px))', opacity: 0 }, tDown = { transform: 'translateY(calc(-100% - 22px))', opacity: 0 };
+  // In: the shadow fades up, the line sweeps in from the left, the name rises out of it, the title settles beneath.
+  const glowF = [[0, hide, 'ease-out'], [0.9, show]], lineF = [[0.1, lineIn, IN], [1.1, lineOn]];
+  const nameF = [[0.5, nUp, IN], [1.3, at]], titleF = [[0.7, tDown, IN], [1.5, at]];
+  // Out (after the hold): the words slip back behind the line, the line sweeps off to the right, the shadow fades.
+  if (hold) {
+    titleF.push([o, at, OUT], [o + 0.5, tDown]);
+    nameF.push([o + 0.08, at, OUT], [o + 0.6, nUp]);
+    lineF.push([o + 0.35, lineOn, BOTH], [o + 1.05, lineOut]);
+    glowF.push([o + 0.45, show, 'ease-in-out'], [o + 1.2, hide]);
+  }
+  run(glow, glowF); run(line, lineF); run(nameT, nameF); run(titleT, titleF);
+  return node;
+}
+
 // ---------- Live inputs (cameras / capture cards) ----------
 // One MediaStream per device per window, shared by every node showing it and stopped shortly after the last one goes.
 const LiveInputs = {
@@ -855,7 +909,7 @@ class Output {
     if (pk !== this.k.props) {
       this.k.props = pk;
       let node = null;
-      if (p.props?.length) { node = h('div', { class: 'layer-node' }); p.props.forEach(pr => renderElements(node, pr.elements, {})); }
+      if (p.props?.length) { node = h('div', { class: 'layer-node' }); p.props.forEach(pr => renderProp(node, pr, {})); }
       this.swap(this.layers.props, node, { type: 'dissolve', dur: 0.4 });
     }
     const tk = p.test ? 'on:' + JSON.stringify(p.output || {}) : '';
@@ -1015,32 +1069,61 @@ class Output {
 // Copies of one text box split for paragraph builds (same splitOf) count once.
 const slideText = s => (s?.elements || []).filter((e, i, a) => e.type === 'text' && (!e.splitOf || a.findIndex(x => x.splitOf === e.splitOf) === i)).map(e => fmtTokens(e.text)).join('\n');
 class StageView {
-  constructor(host) { this.c = makeScreen(host); this.c.classList.add('stage-canvas'); }
+  // The text parts are redrawn on every change; the small Audience picture (this.mini) is kept, so its videos
+  // keep playing. Whoever owns the stage view fills this.miniScreen (see initOutputWindow, remote.js).
+  constructor(host) {
+    this.c = makeScreen(host); this.c.classList.add('stage-canvas');
+    this.body = h('div', { class: 'layer-node' });
+    this.miniScreen = h('div', { class: 'st-mini-screen' });
+    this.mini = h('div', { class: 'st-mini', hidden: true }, h('div', { class: 'st-lbl' }, h('span', { class: 'st-live-dot' }), 'Audience'), this.miniScreen);
+    this.c.append(this.body, this.mini);
+  }
   update(p) {
-    const st = p.stage || {}, c = this.c;
+    const st = p.stage || {}, c = this.body;
     c.innerHTML = '';
+    // Where the Audience picture goes in each layout (x, y, width), and how much room the text boxes give it.
+    const L0 = st.layout || 'current-next', showMini = st.audience !== false;
+    const spot = { 'current-next': [1370, 710, 490], 'current-next-notes': [1260, 170, 600], lyrics: [1440, 170, 420], clock: [720, 690, 480] }[L0] || [1370, 710, 490];
+    this.mini.hidden = !showMini;
+    if (showMini) Object.assign(this.mini.style, { left: spot[0] + 'px', top: spot[1] + 'px', width: spot[2] + 'px' });
+    const mw = showMini ? spot[2] + 40 : 0;
     const timer = (p.timers || []).find(t => t.id === st.timerId) || (p.timers || []).find(t => t.running);
     const top = h('div', { class: 'st-top' },
       h('div', { class: 'st-clock', 'data-tpl': '{clock:s}' }, fmtTokens('{clock:s}')),
       h('div', {}, st.presName ? h('span', { class: 'st-tname' }, st.presName) : null),
       timer ? h('div', {}, h('span', { class: 'st-tname' }, timer.name), h('span', { class: 'st-timer', 'data-tpl': `{tid:${timer.id}}` }, fmtTokens(`{tid:${timer.id}}`))) : h('div'));
     c.append(top);
-    const box = (x, y, w, hh, lbl, txt, size, color = '#fff') => h('div', { class: 'st-box', style: { left: x + 'px', top: y + 'px', width: w + 'px', height: hh + 'px' } },
-      h('div', { class: 'st-lbl' }, lbl), h('div', { class: 'st-txt', style: { fontSize: size + 'px', color } }, txt));
-    const cur = p.slide ? slideText(p.slide) : '';
-    const nxt = st.next ? slideText(st.next) : '';
+    // A PowerPoint (or any slide with pictures or shapes) is shown as the slide itself; a kirtan or other text
+    // slide is shown as big text, easiest to read from the stage.
+    const pics = this.pics ||= new Map(), keep = new Set();
+    const picOf = s => {
+      const k = JSON.stringify([s.bg, s.elements]); keep.add(k);
+      if (!pics.has(k)) { const host = h('div', { class: 'st-pic' }); makeScreen(host).append(slideNode({ ...s, html: null })); pics.set(k, host); }
+      return pics.get(k);
+    };
+    const box = (x, y, w, hh, lbl, s, size, color = '#fff') => {
+      const pic = s && (s.bg || (s.elements || []).some(e => e.type !== 'text'));
+      return h('div', { class: 'st-box', style: { left: x + 'px', top: y + 'px', width: w + 'px', height: hh + 'px' } },
+        h('div', { class: 'st-lbl' }, lbl),
+        pic ? h('div', { class: 'st-picwrap', style: { height: hh - 50 + 'px' } }, picOf(s))
+          : h('div', { class: 'st-txt', style: { fontSize: size + 'px', color } }, s ? slideText(s) : ''));
+    };
+    const cur = p.slide || null;
+    const nxt = st.next || null;
     const L = st.layout || 'current-next';
     if (L === 'clock') c.append(h('div', { class: 'st-box', style: { left: 0, top: '300px', width: W + 'px', textAlign: 'center' } }, h('div', { class: 'st-txt', style: { fontSize: '300px' }, 'data-tpl': '{clock}' }, fmtTokens('{clock}'))));
-    else if (L === 'lyrics') c.append(box(60, 170, 1800, 860, st.curLabel || 'Current', cur, 120));
+    else if (L === 'lyrics') c.append(box(60, 170, 1800 - mw, 860, st.curLabel || 'Current', cur, 120));
     else if (L === 'current-next-notes') {
       c.append(box(60, 170, 1150, 470, st.curLabel || 'Current', cur, 72));
       c.append(box(60, 660, 1150, 380, 'Next' + (st.nextLabel ? ' · ' + st.nextLabel : ''), nxt, 54, '#9ad'));
-      c.append(box(1260, 170, 600, 870, 'Notes', st.notes || '', 40, '#f6d58b'));
+      const top = showMini ? 170 + Math.round(600 * H / W) + 70 : 170;
+      c.append(h('div', { class: 'st-box', style: { left: '1260px', top: top + 'px', width: '600px', height: 1040 - top + 'px' } }, h('div', { class: 'st-lbl' }, 'Notes'), h('div', { class: 'st-txt', style: { fontSize: '40px', color: '#f6d58b' } }, st.notes || '')));
     } else {
       c.append(box(60, 170, 1800, 520, st.curLabel || 'Current', cur, 86));
-      c.append(box(60, 710, 1800, 340, 'Next' + (st.nextLabel ? ' · ' + st.nextLabel : ''), nxt, 60, '#9ad'));
+      c.append(box(60, 710, 1800 - mw, 340, 'Next' + (st.nextLabel ? ' · ' + st.nextLabel : ''), nxt, 60, '#9ad'));
     }
     if (st.msg) c.append(h('div', { class: 'st-msg' }, st.msg));
+    for (const k of [...pics.keys()]) if (!keep.has(k)) pics.delete(k);
   }
 }
 
@@ -1053,9 +1136,13 @@ async function initOutputWindow() {
   const root = $('#output-root'); root.hidden = false;
   const host = h('div'); root.append(host);
   const view = VIEW === 'stage' ? new StageView(host) : new Output(host, { muted: true });
+  const mini = VIEW === 'stage' ? new Output(view.miniScreen, { muted: true }) : null;
   let last = null;
   tokenTimers = () => last?.timers || [];
-  bc.onmessage = e => { if (e.data?.type === 'state') { last = e.data.payload; view.update(last); } else if (e.data?.type === 'fonts') reloadWebFonts(); };
+  bc.onmessage = e => {
+    if (e.data?.type === 'state') { last = e.data.payload; view.update(last); if (mini && last.stage?.audience !== false) mini.update(last); }
+    else if (e.data?.type === 'fonts') reloadWebFonts();
+  };
   bc.postMessage({ type: 'hello' });
   const hint = h('div', { class: 'out-hint' }, 'Double-click for full screen' + (VIEW === 'output' ? ' · press M to unmute video' : ''));
   document.body.append(hint);

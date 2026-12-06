@@ -642,3 +642,26 @@ td .cue-tag { margin-left: 6px; }
 .scrub-video.on { opacity: 1; }
 .scrub-bar { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #ff5c5c; box-shadow: 0 0 4px rgba(0,0,0,.6); pointer-events: none; z-index: 3; }
 .tile .thumb { position: relative; }
+/* Keep the Loop tag and scrub preview inside their thumbnail, so they scroll under the bin's toolbar */
+.media-item .mthumb, .tile .thumb { isolation: isolate; }
+
+/* Animated lower third (props) */
+.l3-wrap { position: absolute; inset: 0; pointer-events: none; }
+.l3-glow { position: absolute; left: 0; bottom: 0; width: 1700px; height: 620px;
+}
+.l3 { position: absolute; font-family: Poppins, "Helvetica Neue", Arial, sans-serif; color: #fff; }
+.l3-clip { overflow: hidden; }
+.l3-up { position: absolute; left: 0; bottom: 100%; width: 100%; padding: 0 0 18px; }
+.l3-down { position: absolute; left: 0; top: 100%; width: 100%; padding: 12px 0 0; }
+.l3-name { font-weight: 700; line-height: 1.12; letter-spacing: -.005em; white-space: nowrap; text-shadow: 0 3px 14px rgba(0,0,0,.6), 0 1px 3px rgba(0,0,0,.5); }
+.l3-title { font-weight: 300; line-height: 1.2; letter-spacing: .01em; white-space: nowrap; color: rgba(255,255,255,.92); text-shadow: 0 2px 10px rgba(0,0,0,.6), 0 1px 2px rgba(0,0,0,.5); }
+.l3-line { height: 4px; border-radius: 2px; }
+
+/* Stage display: small picture of what the audience sees */
+.st-mini { position: absolute; }
+.st-mini .st-lbl { display: flex; align-items: center; gap: 12px; font-size: 26px; color: #777; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 10px; }
+.st-live-dot { width: 14px; height: 14px; border-radius: 50%; background: #e53935; box-shadow: 0 0 10px rgba(229,57,53,.7); }
+.st-mini-screen { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border: 2px solid #333; border-radius: 6px; overflow: hidden; }
+#output-root .st-mini-screen.screen, #stage-root .st-mini-screen.screen { position: relative; inset: auto; }
+.st-picwrap { display: flex; justify-content: flex-start; }
+.st-pic.screen, #output-root .st-pic.screen, #stage-root .st-pic.screen { position: relative; inset: auto; height: 100%; aspect-ratio: 16 / 9; max-width: 100%; border: 2px solid #333; border-radius: 6px; }

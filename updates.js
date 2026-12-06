@@ -25,12 +25,38 @@ async function checkForUpdate({ manual = false } = {}) {
       h('div', { class: 'upd-title' }, `Lumen ${u.latest} is available`),
       h('div', { class: 'hint-text' }, `You have ${u.current}${u.date ? ' · released ' + u.date : ''}`))),
     h('div', { class: 'upd-what' }, 'What’s new'), what,
-    h('div', { class: 'hint-text' }, `${u.os === 'win' ? '' : 'Download it, open it, and drag Lumen into Applications to replace this one (choose Replace). '}Your presentations, playlists and settings stay as they are. ${u.os === 'win' ? 'On Windows, run the downloaded installer — it replaces this version.' : `This Mac needs the ${u.arch === 'arm64' ? 'Apple Silicon' : 'Intel'} version — the button gets the right one.`}`));
+    h('div', { class: 'hint-text' }, 'Update Now downloads it, replaces this version and restarts Lumen — about a minute. Your presentations, playlists and settings stay as they are.'));
+  // Lumen updates itself where it can (installed in Applications / Program Files); otherwise it opens the download.
+  const can = await lumen.canSelfUpdate?.().catch(() => false);
+  const prog = h('div', { class: 'yt-progress', hidden: true }, h('div', { class: 'yt-bar' }, h('i')), h('div', { class: 'yt-ptext' }));
+  body.append(prog);
+  let busy = false;
+  const update = async () => {
+    if (busy) return;
+    if (!can) { if (u.url) window.open(u.url, '_blank'); close(); return; }
+    busy = true; prog.hidden = false;
+    $$('.modal-foot button', back).forEach(b => (b.disabled = true));
+    const bar = $('i', prog), txt = $('.yt-ptext', prog);
+    lumen.onUpdateProgress(m => {
+      if (m.stage === 'download') { bar.style.width = Math.round((m.pct || 0) * 100) + '%'; txt.textContent = `Downloading Lumen ${u.latest}… ${Math.round((m.pct || 0) * 100)}%`; }
+      else if (m.stage === 'unpack') txt.textContent = 'Getting it ready…';
+    });
+    try {
+      await lumen.prepareUpdate();
+      bar.style.width = '100%'; txt.textContent = 'Restarting Lumen with the new version…';
+      setTimeout(() => lumen.installUpdate(), 600);
+    } catch (e) {
+      busy = false; $$('.modal-foot button', back).forEach(b => (b.disabled = false));
+      txt.textContent = 'Couldn’t update: ' + String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') + ' — you can try again, or download it.';
+      bar.style.width = '0%';
+    }
+  };
   const close = openModal('Update available', body, [
     { label: 'Skip This Version', onClick: () => { data.settings.skipVersion = u.latest; save(); close(); } },
     { label: 'Later', onClick: () => close() },
-    { label: 'Download', primary: true, onClick: () => { if (u.url) window.open(u.url, '_blank'); close(); } },
+    { label: can ? 'Update Now' : 'Download', primary: true, onClick: update },
   ]);
+  const back = body.closest('.modal-back');
 }
 // A moment after Lumen opens (so it never gets in the way of starting up), then every 6 hours.
 if (typeof desktop !== 'undefined' && desktop) {
