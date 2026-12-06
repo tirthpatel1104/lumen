@@ -1208,18 +1208,80 @@ function toggleProp(id) {
   }
   broadcast();
 }
-// Colours of the animated lower third, as hex codes (e.g. #1a3c8f).
-async function colourL3(pr) {
+// ---------- Colour picker (like Photoshop's): a saturation/brightness field, a rainbow hue strip, and exact values ----------
+const hsvToRgb = (hh, ss, vv) => { const f = n => { const k = (n + hh / 60) % 6; return Math.round(255 * (vv - vv * ss * Math.max(0, Math.min(k, 4 - k, 1)))); }; return [f(5), f(3), f(1)]; };
+function rgbToHsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let hh = 0;
+  if (d) hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [(hh * 60 + 360) % 360, mx ? d / mx : 0, mx];
+}
+const rgbToHex = (r, g, b) => '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
+const hexToRgb = x => { const m = hexOk(x); return m ? [1, 3, 5].map(i => parseInt(m.slice(i, i + 2), 16)) : null; };
+// A picker for one colour at a time: setHex() to show another colour, onChange(hex) while it's moved.
+function colourPicker(onChange) {
+  let H = 0, S = 0, V = 0, before = '#000000';
+  const field = h('div', { class: 'cp-field' }, h('div', { class: 'cp-white' }), h('div', { class: 'cp-black' }), h('div', { class: 'cp-dot' }));
+  const hue = h('div', { class: 'cp-hue' }, h('div', { class: 'cp-hue-mark' }));
+  const now = h('div', { class: 'cp-now' }), was = h('div', { class: 'cp-was', title: 'Click to go back to this colour' });
+  const num = (max, unit) => { const i = h('input', { type: 'number', min: 0, max, step: 1 }); return [i, h('span', { class: 'cp-unit' }, unit)]; };
+  const [iH, uH] = num(360, '°'), [iS, uS] = num(100, '%'), [iB, uB] = num(100, '%'), [iR] = num(255, ''), [iG] = num(255, ''), [iBl] = num(255, '');
+  const iHex = h('input', { type: 'text', class: 'cp-hex', maxlength: 7, spellcheck: 'false' });
+  const row = (lbl, inp, unit) => h('label', { class: 'cp-row' }, h('span', {}, lbl), inp, unit || h('span', { class: 'cp-unit' }));
+  const values = h('div', { class: 'cp-values' },
+    h('div', { class: 'cp-swatches' }, h('div', { class: 'cp-sw-lbl' }, 'new'), now, was, h('div', { class: 'cp-sw-lbl' }, 'current')),
+    h('div', { class: 'cp-cols' },
+      h('div', {}, row('H', iH, uH), row('S', iS, uS), row('B', iB, uB)),
+      h('div', {}, row('R', iR), row('G', iG), row('B', iBl))),
+    h('label', { class: 'cp-row cp-hexrow' }, h('span', {}, '#'), iHex));
+  const hex = () => rgbToHex(...hsvToRgb(H, S, V));
+  const draw = (skip) => {
+    const [r, g, b] = hsvToRgb(H, S, V), x = hex();
+    field.style.background = `hsl(${H}, 100%, 50%)`;
+    Object.assign($('.cp-dot', field).style, { left: S * 100 + '%', top: (1 - V) * 100 + '%', borderColor: V > 0.6 && S < 0.4 ? '#000' : '#fff' });
+    $('.cp-hue-mark', hue).style.top = (1 - H / 360) * 100 + '%';
+    now.style.background = x;
+    if (skip !== 'hsb') { iH.value = Math.round(H); iS.value = Math.round(S * 100); iB.value = Math.round(V * 100); }
+    if (skip !== 'rgb') { iR.value = r; iG.value = g; iBl.value = b; }
+    if (skip !== 'hex') iHex.value = x.slice(1);
+  };
+  const changed = skip => { draw(skip); onChange?.(hex()); };
+  const drag = (el, fn) => el.addEventListener('pointerdown', e => {
+    e.preventDefault(); el.setPointerCapture(e.pointerId);
+    const move = ev => { const r = el.getBoundingClientRect(); fn(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))); changed(); };
+    move(e); el.onpointermove = move; el.onpointerup = () => (el.onpointermove = null);
+  });
+  drag(field, (x, y) => { S = x; V = 1 - y; });
+  drag(hue, (x, y) => { H = Math.min(359.9, (1 - y) * 360); });
+  const clamp01 = (v, m) => Math.min(m, Math.max(0, +v || 0));
+  [iH, iS, iB].forEach(i => (i.oninput = () => { H = clamp01(iH.value, 360) % 360; S = clamp01(iS.value, 100) / 100; V = clamp01(iB.value, 100) / 100; changed('hsb'); }));
+  [iR, iG, iBl].forEach(i => (i.oninput = () => { [H, S, V] = rgbToHsv(clamp01(iR.value, 255), clamp01(iG.value, 255), clamp01(iBl.value, 255)); changed('rgb'); }));
+  iHex.oninput = () => { const c = hexToRgb(iHex.value); if (c) { [H, S, V] = rgbToHsv(...c); changed('hex'); } };
+  iHex.onblur = () => draw();
+  was.onclick = () => { setHex(before); onChange?.(before); };
+  const setHex = x => { const c = hexToRgb(x) || [0, 0, 0]; [H, S, V] = rgbToHsv(...c); before = rgbToHex(...c); was.style.background = before; draw(); };
+  return { el: h('div', { class: 'cp' }, field, hue, values), setHex, get hex() { return hex(); } };
+}
+// Colours of the animated lower third: the line and the corner gradient, chosen with the picker.
+function colourL3(pr) {
   const l = pr.l3 ||= {};
-  const v = await ask('Lower Third Colours', [
-    { key: 'accent', label: 'Line colour (hex)', value: l.accent || '#ffffff', placeholder: '#ffffff' },
-    { key: 'glow', label: 'Corner gradient colour (hex)', value: l.glow || '#000000', placeholder: '#000000' }]);
-  if (!v) return;
-  const a = hexOk(v.accent), g = hexOk(v.glow);
-  if (!a || !g) { toast('Use a 6-digit hex code, like #1a3c8f'); return colourL3(pr); }
-  l.accent = a; l.glow = g;
-  commit(); renderBin();
-  if (live.props.includes(pr.id)) { live.propStarts[pr.id] = Date.now() - L3_IN * 1000; broadcast(); } // show the new colours without replaying the entrance
+  const orig = { accent: hexOk(l.accent) || '#ffffff', glow: hexOk(l.glow) || '#000000' };
+  const cur = { ...orig };
+  let which = 'glow';
+  const showLive = () => { if (live.props.includes(pr.id)) { live.propStarts[pr.id] = Date.now() - L3_IN * 1000; broadcast(); } }; // new colours without replaying the entrance
+  const apply = () => { l.accent = cur.accent; l.glow = cur.glow; showLive(); };
+  const picker = colourPicker(x => { cur[which] = x; tabs.forEach(t => t.dataset.k === which && ($('.cp-tab-sw', t).style.background = x)); apply(); });
+  const tab = (k, label) => { const t = h('button', { class: 'cp-tab', 'data-k': k, onclick: () => select(k) }, h('span', { class: 'cp-tab-sw', style: { background: cur[k] } }), label); return t; };
+  const tabs = [tab('glow', 'Corner gradient'), tab('accent', 'Line')];
+  const select = k => { which = k; tabs.forEach(t => t.classList.toggle('on', t.dataset.k === k)); picker.setHex(cur[k]); };
+  const body = h('div', { class: 'cp-wrap' }, h('div', { class: 'cp-tabs' }, tabs), picker.el,
+    h('div', { class: 'hint-text' }, live.props.includes(pr.id) ? 'The lower third on screen changes as you go.' : 'Switch the lower third on to see the colours on screen as you choose them.'));
+  select('glow');
+  const close = openModal('Lower Third Colours', body, [
+    { label: 'Cancel', onClick: () => { Object.assign(cur, orig); apply(); close(); } },
+    { label: 'OK', primary: true, onClick: () => { apply(); commit(); renderBin(); close(); } },
+  ], { cls: 'cp-modal' });
 }
 async function editL3(pr) {
   const l = pr.l3 ||= {};
